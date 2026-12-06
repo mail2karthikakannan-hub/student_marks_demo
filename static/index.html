@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student Marks Predictor</title>
+<style>
+  :root { --bg:#f4f5fb; --card:#fff; --text:#1e2233; --muted:#707790; --line:#e4e7f1;
+          --accent:#6366f1; --ok:#16a34a; --bad:#dc2626; --code:#0f172a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0e1017; --card:#171a24; --text:#e8eaf2; --muted:#9097ad; --line:#272c3a;
+            --accent:#818cf8; --ok:#4ade80; --bad:#f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 32px 16px; }
+  h1 { margin: 0; font-size: 1.8rem; }
+  .sub { color: var(--muted); margin: 4px 0 24px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 800px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .grid > * { min-width: 0; }  /* lets cards shrink on phones */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+          padding: 20px; box-shadow: 0 4px 16px rgba(0,0,0,.04); }
+  h2 { margin: 0 0 14px; font-size: 1rem; }
+  .field { margin-bottom: 16px; }
+  .field label { display: flex; justify-content: space-between; font-size: .9rem; color: var(--muted); }
+  .field b { color: var(--text); }
+  input[type=text], input[type=number] { width: 100%; padding: 9px 10px; margin-top: 4px; border: 1px solid var(--line);
+          border-radius: 8px; background: var(--bg); color: var(--text); font-size: 1rem; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  button { width: 100%; padding: 12px; border: 0; border-radius: 10px; cursor: pointer;
+           background: var(--accent); color: #fff; font-size: 1rem; font-weight: 600; }
+  button:hover { filter: brightness(1.1); }
+  .result { text-align: center; padding: 8px 0; }
+  .marks { font-size: 3.5rem; font-weight: 800; line-height: 1; }
+  .badge { display: inline-block; margin-top: 10px; padding: 4px 16px; border-radius: 99px;
+           font-weight: 700; color: #fff; background: var(--muted); }
+  .bar { height: 10px; border-radius: 99px; background: var(--line); margin-top: 18px; overflow: hidden; }
+  .guess { text-align: center; color: var(--muted); min-height: 1.4em; margin: 12px 0 0; }
+  .bar div { height: 100%; width: 0; background: var(--muted); transition: width .5s, background .3s; }
+  .Pass { background: var(--ok) !important; }
+  .Fail { background: var(--bad) !important; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  td.Pass { color: var(--ok); font-weight: 700; background: none !important; }
+  td.Fail { color: var(--bad); font-weight: 700; background: none !important; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; font-weight: 600; }
+  pre { background: var(--code); color: #e2e8f0; padding: 12px; border-radius: 10px;
+        font-size: .8rem; overflow-x: auto; white-space: pre-wrap; }
+  .link { background: none; color: var(--accent); width: auto; padding: 6px 0; margin-top: 10px; }
+  footer { margin-top: 20px; color: var(--muted); font-size: .85rem; text-align: center; }
+  footer a { color: var(--accent); margin: 0 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎓 Student Marks Predictor</h1>
+  <p class="sub">A machine learning model behind a FastAPI endpoint, with every prediction saved in SQLite.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1. Student details</h2>
+      <div class="field"><label>Student name</label>
+        <input id="name" type="text" maxlength="20" placeholder="e.g. Asha"></div>
+      <div class="field"><label>Hours studied per day <b id="hoursV"></b></label>
+        <input id="hours" type="range" min="0" max="24" step="0.5" value="6"></div>
+      <div class="field"><label>Attendance % <b id="attendanceV"></b></label>
+        <input id="attendance" type="range" min="0" max="100" value="85"></div>
+      <div class="field"><label>Previous exam score <b id="previousV"></b></label>
+        <input id="previous" type="range" min="0" max="100" value="70"></div>
+      <div class="field"><label>Your guess for the marks (optional)</label>
+        <input id="guess" type="number" min="0" max="100" placeholder="Guess first, then predict!"></div>
+      <button id="predictBtn">Predict marks</button>
+    </section>
+
+    <section class="card">
+      <h2>2. Prediction</h2>
+      <div class="result">
+        <div class="marks" id="marks">--</div>
+        <span class="badge" id="badge">waiting</span>
+      </div>
+      <div class="bar"><div id="fill"></div></div>
+      <p class="guess" id="guessMsg"></p>
+      <details>
+        <summary>Under the hood (request &amp; response)</summary>
+        <pre id="log">Press "Predict marks".</pre>
+        <button class="link" id="badBtn">Send invalid data on purpose (hours = -3)</button>
+      </details>
+    </section>
+  </div>
+
+  <div class="grid" style="margin-top:16px">
+  <section class="card">
+    <h2>3. Recent predictions (from the database)</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Name</th><th>Hours</th><th>Attend.</th><th>Previous</th><th>Marks</th><th>Result</th></tr></thead>
+      <tbody id="history"><tr><td colspan="6">No predictions yet.</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>4. 🏆 Leaderboard (top marks)</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Name</th><th>Marks</th><th>Result</th></tr></thead>
+      <tbody id="board"><tr><td colspan="4">No predictions yet.</td></tr></tbody>
+    </table></div>
+  </section>
+  </div>
+
+  <footer><a href="/docs" target="_blank">Swagger UI</a><a href="/health" target="_blank">Health</a><a href="/history" target="_blank">History JSON</a><a href="/leaderboard" target="_blank">Leaderboard JSON</a></footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const inputs = ["hours", "attendance", "previous"];
+
+// show the live value next to each slider
+inputs.forEach((id) => {
+  const show = () => ($(id + "V").textContent = $(id).value);
+  $(id).oninput = show;
+  show();
+});
+
+// call the API and show the request + response in the "under the hood" box
+async function callApi(body) {
+  const res = await fetch("/predict", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  $("log").textContent = `POST /predict\n${JSON.stringify(body, null, 2)}\n\n` +
+                         `${res.status} ${res.statusText}\n${JSON.stringify(data, null, 2)}`;
+  return { ok: res.ok, data };
+}
+
+async function predict() {
+  const { ok, data } = await callApi({
+    name: $("name").value,
+    hours_studied: Number($("hours").value),
+    attendance_percentage: Number($("attendance").value),
+    previous_score: Number($("previous").value),
+  });
+  if (!ok) return;
+  $("marks").textContent = data.predicted_marks;
+  $("badge").textContent = data.result;
+  $("badge").className = "badge " + data.result;
+  $("fill").style.width = data.predicted_marks + "%";
+  $("fill").className = data.result;
+  showGuess(data.predicted_marks);
+  loadTables();
+}
+
+// compare the student's guess with the model's answer
+function showGuess(marks) {
+  const guess = $("guess").value;
+  if (guess === "") return ($("guessMsg").textContent = "");
+  const diff = Math.abs(marks - Number(guess)).toFixed(1);
+  $("guessMsg").textContent = `You guessed ${guess}. The model says ${marks}. You were off by ${diff} marks.`;
+}
+
+// names are typed by users, so make them safe before putting them in HTML
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+async function loadTables() {
+  const history = await (await fetch("/history")).json();
+  const board = await (await fetch("/leaderboard")).json();
+  if (!history.length) return;
+  $("history").innerHTML = history.map((r) =>
+    `<tr><td>${esc(r.name)}</td><td>${r.hours}</td><td>${r.attendance}%</td>` +
+    `<td>${r.previous}</td><td>${r.marks}</td><td class="${r.result}">${r.result}</td></tr>`
+  ).join("");
+  $("board").innerHTML = board.map((r, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.marks}</td><td class="${r.result}">${r.result}</td></tr>`
+  ).join("");
+}
+
+$("predictBtn").onclick = predict;
+$("badBtn").onclick = () => callApi({ name: "Test", hours_studied: -3, attendance_percentage: 85, previous_score: 70 });
+loadTables();
+</script>
+</body>
+</html>
